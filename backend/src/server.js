@@ -1,0 +1,139 @@
+require('dotenv').config();
+
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const morgan = require('morgan');
+const rateLimit = require('express-rate-limit');
+
+const routes = require('./routes');
+const { testConnection } = require('./utils/db');
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// ============================================
+// SECURITY MIDDLEWARE
+// ============================================
+app.use(helmet({
+  contentSecurityPolicy: process.env.NODE_ENV === 'production',
+}));
+
+// CORS Configuration
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000').split(',');
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: true,
+}));
+
+// ============================================
+// RATE LIMITING
+// ============================================
+// General API rate limit
+const apiLimiter = rateLimit({
+  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
+  max: parseInt(process.env.RATE_LIMIT_MAX) || 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests, please try again later.' },
+});
+
+// Strict login rate limit
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: parseInt(process.env.LOGIN_RATE_LIMIT_MAX) || 10,
+  message: { success: false, message: 'Too many login attempts. Try again in 15 minutes.' },
+});
+
+app.use('/api', apiLimiter);
+app.use('/api/auth/login', loginLimiter);
+
+// ============================================
+// BODY PARSING
+// ============================================
+app.use(express.json({ limit: '10kb' }));
+app.use(express.urlencoded({ extended: true, limit: '10kb' }));
+
+// ============================================
+// LOGGING
+// ============================================
+if (process.env.NODE_ENV === 'development') {
+  app.use(morgan('dev'));
+} else {
+  app.use(morgan('combined'));
+}
+
+// ============================================
+// HEALTH CHECK
+// ============================================
+app.get('/health', async (req, res) => {
+  const dbOk = await testConnection().catch(() => false);
+  res.status(dbOk ? 200 : 503).json({
+    status: dbOk ? 'healthy' : 'degraded',
+    timestamp: new Date().toISOString(),
+    version: '1.0.0',
+    db: dbOk ? 'connected' : 'disconnected',
+  });
+});
+
+// ============================================
+// API ROUTES
+// ============================================
+app.use('/api', routes);
+
+// ============================================
+// 404 HANDLER
+// ============================================
+app.use('*', (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `Route ${req.method} ${req.originalUrl} not found.`,
+  });
+});
+
+// ============================================
+// GLOBAL ERROR HANDLER
+// ============================================
+app.use((err, req, res, next) => {
+  console.error('Unhandled error:', err);
+
+  // CORS errors
+  if (err.message === 'Not allowed by CORS') {
+    return res.status(403).json({ success: false, message: 'CORS policy violation.' });
+  }
+
+  res.status(err.status || 500).json({
+    success: false,
+    message: process.env.NODE_ENV === 'production' ? 'Internal server error.' : err.message,
+  });
+});
+
+// ============================================
+// START SERVER
+// ============================================
+const startServer = async () => {
+  await testConnection();
+
+  app.listen(PORT, () => {
+    console.log(`
+╔════════════════════════════════════════╗
+║   🛹 Skate CMS API Server              ║
+║   Environment: ${process.env.NODE_ENV || 'development'}             ║
+║   Port: ${PORT}                             ║
+║   Health: http://localhost:${PORT}/health  ║
+╚════════════════════════════════════════╝
+    `);
+  });
+};
+
+startServer();
+
+module.exports = app; // Export for testing
