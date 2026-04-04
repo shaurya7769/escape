@@ -4,35 +4,32 @@ const db = require('../utils/db');
 const router = express.Router();
 
 // ============================================
-// GET /api/feed — Fetch latest social posts
+// GET /api/feed — Fetch latest social posts (MOCK)
 // ============================================
 router.get('/', async (req, res, next) => {
   try {
-    const feedQuery = `
-      SELECT 
-        p.id, p.media_url, p.media_type, p.caption, p.created_at,
-        u.id as user_id, u.name as user_name, u.avatar_url,
-        (SELECT count(*) FROM likes WHERE post_id = p.id) as likes_count,
-        (SELECT count(*) FROM comments WHERE post_id = p.id) as comments_count
-      FROM posts p
-      JOIN users u ON p.user_id = u.id
-      ORDER BY p.created_at DESC
-      LIMIT 20
-    `;
-    const { rows } = await db.query(feedQuery);
-    
-    // Transform rows slightly for the frontend Mockup structure
-    const formattedFeed = rows.map(post => ({
-      id: post.id,
-      user: { name: post.user_name, avatar: post.avatar_url || 'https://i.pravatar.cc/150' },
-      mediaUrl: post.media_url,
-      mediaType: post.media_type,
-      caption: post.caption,
-      likes: parseInt(post.likes_count),
-      comments: parseInt(post.comments_count)
-    }));
+    const mockFeed = [
+      {
+        id: '1',
+        user: { name: "Coach Alex", avatar: "https://i.pravatar.cc/150?u=alex" },
+        mediaUrl: "https://sample-videos.com/video123/mp4/720/big_buck_bunny_720p_1mb.mp4",
+        mediaType: "video",
+        caption: "Standalone version running! No database needed. #skate",
+        likes: 42,
+        comments: 7
+      },
+      {
+        id: '2',
+        user: { name: "SkateStudent", avatar: "https://i.pravatar.cc/150?u=student" },
+        mediaUrl: "https://images.unsplash.com/photo-1564982752979-3f7cb9a4ca47",
+        mediaType: "image",
+        caption: "Sunset at the park. #lifestyle",
+        likes: 12,
+        comments: 2
+      }
+    ];
 
-    res.json({ success: true, data: formattedFeed });
+    res.json({ success: true, data: mockFeed });
   } catch (err) {
     next(err);
   }

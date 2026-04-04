@@ -120,13 +120,12 @@ app.use((err, req, res, next) => {
 // START SERVER
 // ============================================
 const startServer = async () => {
-  await testConnection();
-
   app.listen(PORT, () => {
     console.log(`
 ╔════════════════════════════════════════╗
 ║   🛹 Skate CMS API Server              ║
 ║   Environment: ${process.env.NODE_ENV || 'development'}             ║
+║   Mode: STANDALONE (No Database)       ║
 ║   Port: ${PORT}                             ║
 ║   Health: http://localhost:${PORT}/health  ║
 ╚════════════════════════════════════════╝

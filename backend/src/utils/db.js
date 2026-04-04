@@ -1,20 +1,12 @@
-const { Pool } = require('pg');
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
-});
-
-const query = (text, params) => pool.query(text, params);
-
-const testConnection = async () => {
-  const client = await pool.connect();
-  client.release();
-  return true;
+// Mock Database Utility (No physical DB connection needed)
+const query = (text, params) => {
+  console.log('Mock DB Query:', text);
+  return Promise.resolve({ rows: [] });
 };
 
+const testConnection = async () => true;
+
 module.exports = {
-  pool,
   query,
   testConnection,
 };
