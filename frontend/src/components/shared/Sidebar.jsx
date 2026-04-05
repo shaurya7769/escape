@@ -169,4 +169,3 @@ const Sidebar = ({ mobileOpen, onClose }) => {
 };
 
 export default Sidebar;
-创新设计：使用金色accent和暗色系统营造出“final boss”级别的高级质感。

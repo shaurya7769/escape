@@ -1,0 +1,47 @@
+name: 🚀 CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate:
+    name: 🎨 Lint & Build Check
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: 'npm'
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
+
+      - name: ⚙️ Backend Check
+        run: |
+          cd backend
+          npm ci
+          # Optionally run tests if added
+          # npm test
+
+      - name: ️⚙️ Frontend Check
+        run: |
+          cd frontend
+          npm ci
+          CI=false npm run build # CI=false prevents warnings from failing the build
+
+  deploy_status:
+    name: 📢 Deployment Status
+    needs: validate
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    
+    steps:
+      - name: Notify Build Success
+        run: echo "Build validated! Vercel and Render will now auto-deploy."

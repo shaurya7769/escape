@@ -1,12 +1,32 @@
-// Mock Database Utility (No physical DB connection needed)
-const query = (text, params) => {
-  console.log('Mock DB Query:', text);
-  return Promise.resolve({ rows: [] });
-};
+const { Pool } = require('pg');
 
-const testConnection = async () => true;
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
+});
+
+/**
+ * Execute a SQL query
+ * @param {string} text - SQL query text
+ * @param {Array} params - Query parameters
+ */
+const query = (text, params) => pool.query(text, params);
+
+/**
+ * Test the database connection
+ */
+const testConnection = async () => {
+  const client = await pool.connect();
+  try {
+    await client.query('SELECT 1');
+    return true;
+  } finally {
+    client.release();
+  }
+};
 
 module.exports = {
   query,
   testConnection,
 };
+

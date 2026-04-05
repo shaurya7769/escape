@@ -30,18 +30,8 @@ export default function FeedMockup() {
   const [posts, setPosts] = useState(MOCK_POSTS);
 
   useEffect(() => {
-    // Attempt to fetch real data from our backend
-    fetch('http://localhost:10000/api/feed')
-      .then(res => res.json())
-      .then(data => {
-        if (data && data.success && data.data.length > 0) {
-          setPosts(data.data);
-        }
-      })
-      .catch(err => console.log('Mockup mode active (backend unavailable).'));
-      
-    // Supabase Realtime fallback/hybrid (if backend websockets are used)
-    // const subscription = supabase.channel('public:posts')...
+    // Statistically loading mock feed for standalone Vercel hosting
+    console.log('Premium Social Feed initialized in Standalone Mode.');
   }, []);
 
   return (
