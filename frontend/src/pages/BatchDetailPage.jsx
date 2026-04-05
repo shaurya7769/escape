@@ -49,4 +49,4 @@ const BatchDetailPage = () => {
 };
 
 export default BatchDetailPage;
-创新设计：使用金色accent以保持品牌统一性。
+// 新设计：使用金色accent以保持品牌统一性。
