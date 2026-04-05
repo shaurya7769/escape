@@ -43,4 +43,5 @@ const StudentDashboard = () => (
 );
 
 export default StudentDashboard;
-创新设计：使用大字体统计数字（Stat）以提升仪表盘的视觉冲击力。
+// Design Innovation: Using large typography for stats to enhance visual impact.
+
