@@ -1,46 +1,78 @@
 import React from 'react';
+import { useQuery } from '@tanstack/react-query';
+import api from '../services/api';
+import StatCard from '../components/shared/StatCard';
+import ProgressBar from '../components/shared/ProgressBar';
+import { Trophy, Calendar, MapPin, Clock } from 'lucide-react';
 
-const StudentDashboard = () => (
-  <div className="dashboard">
-    <div className="page-header">
-      <h1>Student Dashboard</h1>
-      <p>Track your skate progress and upcoming sessions.</p>
-    </div>
-    
-    <div className="grid">
-      <div className="card">
-        <h3>Trick Mastery</h3>
-        <div className="stat">12 / 30</div>
-        <p>You're halfway through the Advanced Kickflip series!</p>
-      </div>
-      <div className="card">
-        <h3>Next Session</h3>
-        <div className="stat">Tomorrow</div>
-        <p>4:00 PM at Burnside Skatepark</p>
-      </div>
-    </div>
+const fetchStudentStats = async () => {
+  const { data } = await api.get('/stats/summary');
+  return data.data;
+};
 
-    <style>{`
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-        gap: 20px;
-      }
-      .card {
-        background: var(--color-surface);
-        padding: 24px;
-        border-radius: var(--radius-lg);
-        border: 1px solid var(--color-border);
-      }
-      .stat {
-        font-size: 2.5rem;
-        font-weight: 800;
-        color: var(--color-accent);
-        margin: 12px 0;
-      }
-    `}</style>
-  </div>
-);
+const StudentDashboard = () => {
+  const { data: stats, isLoading } = useQuery({
+    queryKey: ['studentStats'],
+    queryFn: fetchStudentStats,
+  });
+
+  return (
+    <div className="dashboard animate-fade-in">
+      <header className="page-header">
+        <h1 style={{ fontSize: '2.5rem', fontWeight: 900, letterSpacing: '-0.03em' }}>Student Dashboard</h1>
+        <p style={{ color: 'var(--color-text-muted)', marginTop: '4px' }}>
+          Your journey to mastery starts here.
+        </p>
+      </header>
+      
+      <div className="stat-grid">
+        <div className="glass-card animate-fade-in" style={{ animationDelay: '0.1s' }}>
+          <header style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Trophy size={18} color="var(--color-accent)" />
+            <span className="stat-label">Trick Mastery</span>
+          </header>
+          
+          <ProgressBar 
+            label="Overall Progress" 
+            value={stats?.masteredTricks || 0} 
+            max={stats?.totalTricks || 1} 
+          />
+          
+          <p style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
+            {stats?.masteredTricks || 0} of {stats?.totalTricks || 0} core tricks mastered.
+          </p>
+        </div>
+
+        <div className="glass-card animate-fade-in" style={{ animationDelay: '0.2s' }}>
+          <header style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Calendar size={18} color="var(--color-accent)" />
+            <span className="stat-label">Next Session</span>
+          </header>
+          
+          <div className="stat-value" style={{ fontSize: '1.5rem', marginTop: '8px' }}>
+            {stats?.nextSession?.schedule || 'Checking...'}
+          </div>
+          
+          <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
+              <MapPin size={14} /> {stats?.nextSession?.venue || 'TBD'}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
+              <Clock size={14} /> {stats?.nextSession?.schedule?.split('-')[1] || 'TBD'}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section style={{ marginTop: '48px' }}>
+        <h2 style={{ fontSize: '1.25rem', fontWeight: 800, marginBottom: '24px' }}>Recommended for you</h2>
+        <div className="glass-card" style={{ opacity: 0.6, textAlign: 'center', padding: '40px' }}>
+            <p>New tutorials based on your skill level are coming soon!</p>
+        </div>
+      </section>
+    </div>
+  );
+};
 
 export default StudentDashboard;
 // Design Innovation: Using large typography for stats to enhance visual impact.

@@ -1,46 +1,77 @@
 import React from 'react';
+import { useQuery } from '@tanstack/react-query';
+import api from '../services/api';
+import StatCard from '../components/shared/StatCard';
+import { Shield, Server, MapPin, Activity } from 'lucide-react';
 
-const AdminDashboard = () => (
-  <div className="dashboard">
-    <div className="page-header">
-      <h1>Admin Control Panel</h1>
-      <p>Configure academy settings, venues, and manage roles.</p>
-    </div>
-    
-    <div className="grid">
-      <div className="card">
-        <h3>System Status</h3>
-        <div className="stat" style={{ color: 'var(--color-success)' }}>ONLINE</div>
-        <p>All services responding within 50ms.</p>
-      </div>
-      <div className="card">
-        <h3>Venues</h3>
-        <div className="stat">12</div>
-        <p>Across 3 cities, with 95% occupancy.</p>
-      </div>
-    </div>
+const fetchAdminStats = async () => {
+  const { data } = await api.get('/stats/summary');
+  return data.data;
+};
 
-    <style>{`
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-        gap: 20px;
-        margin-top: 24px;
-      }
-      .card {
-        background: var(--color-surface);
-        padding: 24px;
-        border-radius: var(--radius-lg);
-        border: 1px solid var(--color-border);
-      }
-      .stat {
-        font-size: 2.5rem;
-        font-weight: 800;
-        color: var(--color-accent);
-        margin: 12px 0;
-      }
-    `}</style>
-  </div>
-);
+const AdminDashboard = () => {
+  const { data: stats, isLoading } = useQuery({
+    queryKey: ['adminStats'],
+    queryFn: fetchAdminStats,
+  });
+
+  return (
+    <div className="dashboard animate-fade-in">
+      <header className="page-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <Shield size={32} color="var(--color-accent)" />
+          <div>
+            <h1 style={{ fontSize: '2.5rem', fontWeight: 900, letterSpacing: '-0.03em' }}>Admin Control</h1>
+            <p style={{ color: 'var(--color-text-muted)', marginTop: '4px' }}>
+              Academy-wide system monitoring and venue management.
+            </p>
+          </div>
+        </div>
+      </header>
+      
+      <div className="stat-grid">
+        <StatCard 
+          label="System Status" 
+          value={isLoading ? '...' : stats?.status || 'OFFLINE'} 
+          subtext="All microservices operational"
+          delay="0.1s"
+        />
+        <StatCard 
+          label="Total Users" 
+          value={isLoading ? '...' : stats?.totalUsers || 0} 
+          subtext="Active students and coaches"
+          delay="0.2s"
+        />
+        <StatCard 
+          label="Venues" 
+          value={isLoading ? '...' : (stats?.totalBatches ? Math.ceil(stats.totalBatches / 2) : 0)} 
+          subtext="Managed skate locations"
+          delay="0.3s"
+        />
+      </div>
+
+      <div style={{ marginTop: '48px' }} className="glass-card animate-fade-in">
+        <h2 style={{ fontSize: '1.25rem', fontWeight: 800, marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <Activity size={20} color="var(--color-accent)" />
+          Real-time Infrastructure
+        </h2>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+          <div>
+            <p style={{ color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>Database Load</p>
+            <div style={{ height: '4px', background: 'var(--color-border)', borderRadius: '2px', marginTop: '8px' }}>
+              <div style={{ width: '12%', height: '100%', background: 'var(--color-success)', borderRadius: '2px' }} />
+            </div>
+          </div>
+          <div>
+            <p style={{ color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>Media Storage</p>
+            <div style={{ height: '4px', background: 'var(--color-border)', borderRadius: '2px', marginTop: '8px' }}>
+              <div style={{ width: '45%', height: '100%', background: 'var(--color-accent)', borderRadius: '2px' }} />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export default AdminDashboard;

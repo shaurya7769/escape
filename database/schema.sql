@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT UNIQUE NOT NULL,
   email TEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
+  two_factor_secret TEXT,
+  two_factor_enabled BOOLEAN DEFAULT FALSE,
   avatar_url TEXT DEFAULT 'https://i.pravatar.cc/150?u=default',
   role TEXT CHECK (role IN ('admin', 'coach', 'student')) DEFAULT 'student',
   created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -43,6 +45,34 @@ CREATE TABLE IF NOT EXISTS comments (
   user_id UUID REFERENCES users(id) ON DELETE CASCADE,
   content TEXT NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 5. BATCHES TABLE
+CREATE TABLE IF NOT EXISTS batches (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  name TEXT NOT NULL,
+  description TEXT,
+  coach_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  venue TEXT NOT NULL,
+  schedule TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 6. ENROLLMENTS TABLE (Students in Batches)
+CREATE TABLE IF NOT EXISTS enrollments (
+  batch_id UUID REFERENCES batches(id) ON DELETE CASCADE,
+  student_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  enrolled_at TIMESTAMPTZ DEFAULT NOW(),
+  PRIMARY KEY (batch_id, student_id)
+);
+
+-- 7. TRICK MASTERY TABLE
+CREATE TABLE IF NOT EXISTS trick_mastery (
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  trick_name TEXT NOT NULL,
+  status TEXT CHECK (status IN ('learning', 'mastered')) DEFAULT 'learning',
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  PRIMARY KEY (user_id, trick_name)
 );
 
 -- SEED DATA (MOCK CONTENT)
@@ -87,5 +117,17 @@ BEGIN
     'image', 
     'Sunset session at the park 🌅'
   );
+
+  -- Create Batches
+  INSERT INTO batches (name, description, coach_id, venue, schedule)
+  VALUES ('Morning Shredders', 'Early morning technical session', coach_id, 'Burnside Skatepark', 'Mon, Wed, Fri - 8:00 AM')
+  RETURNING id INTO post_id; -- Reuse post_id as batch_id temp
+
+  INSERT INTO enrollments (batch_id, student_id) VALUES (post_id, student_id);
+
+  -- Initial Trick Mastery
+  INSERT INTO trick_mastery (user_id, trick_name, status) VALUES (student_id, 'Ollie', 'mastered');
+  INSERT INTO trick_mastery (user_id, trick_name, status) VALUES (student_id, 'Kickflip', 'learning');
+  INSERT INTO trick_mastery (user_id, trick_name, status) VALUES (student_id, 'Heelflip', 'learning');
 
 END $$;

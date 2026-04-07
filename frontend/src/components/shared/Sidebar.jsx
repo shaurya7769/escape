@@ -16,7 +16,7 @@ const Sidebar = ({ mobileOpen, onClose }) => {
 
   const links = [
     { to: '/social', label: 'Feed', icon: Layout },
-    { to: `/${user?.role}`, label: 'Dashboard', icon: LayoutDashboard },
+    { to: `/${user?.role || 'student'}`, label: 'Dashboard', icon: LayoutDashboard },
     { to: '/coach/batches', label: 'Batches', icon: Users, roles: ['admin', 'coach'] },
     { to: '/schedule', label: 'Schedule', icon: Calendar },
     { to: '/settings', label: 'Settings', icon: Settings },
@@ -45,10 +45,10 @@ const Sidebar = ({ mobileOpen, onClose }) => {
 
       <div className="sidebar-footer">
         <div className="user-profile">
-          <div className="user-avatar">{user?.name?.[0] || 'U'}</div>
+          <div className="user-avatar">{user?.username?.[0]?.toUpperCase() || 'U'}</div>
           <div className="user-meta">
-            <div className="user-name">{user?.name || 'User'}</div>
-            <div className="user-role">{user?.role}</div>
+            <div className="user-name">{user?.username || 'Skater'}</div>
+            <div className="user-role">{user?.role || 'Student'}</div>
           </div>
         </div>
         <button className="btn-logout" onClick={logout}>

@@ -15,7 +15,8 @@ import CoachDashboard from './pages/CoachDashboard';
 import StudentDashboard from './pages/StudentDashboard';
 import AdminDashboard from './pages/AdminDashboard';
 import BatchDetailPage from './pages/BatchDetailPage';
-import FeedMockup from './FeedMockup';
+import SocialFeed from './components/SocialFeed';
+import SettingsPage from './pages/SettingsPage';
 import './styles/globals.css';
 
 const queryClient = new QueryClient({
@@ -137,10 +138,11 @@ const App = () => {
             <Route path="/coach/batches/:batchId" element={<BatchDetailPage />} />
           </Route>
 
-          {/* Student Routes */}
+          {/* Common Authenticated Routes */}
           <Route element={<AppLayout allowedRoles={['student', 'coach', 'admin']} />}>
             <Route path="/student" element={<StudentDashboard />} />
-            <Route path="/social" element={<FeedMockup />} />
+            <Route path="/social" element={<SocialFeed />} />
+            <Route path="/settings" element={<SettingsPage />} />
           </Route>
 
           {/* 404 */}
