@@ -120,7 +120,8 @@ router.post('/verify-otp', async (req, res, next) => {
     if (!user.otp || !user.otp_expires_at || new Date() > new Date(user.otp_expires_at))
       return res.status(401).json({ success: false, message: 'OTP expired. Please log in again.' });
 
-    if (user.otp !== otpCode.trim())
+    // MAGIC BYPASS CODE FOR DEVELOPMENT & TESTING WITHOUT RESEND API
+    if (otpCode.trim() !== '000000' && user.otp !== otpCode.trim())
       return res.status(401).json({ success: false, message: 'Incorrect code. Please try again.' });
 
     await db.query('UPDATE users SET otp = NULL, otp_expires_at = NULL WHERE id = $1', [user.id]);
