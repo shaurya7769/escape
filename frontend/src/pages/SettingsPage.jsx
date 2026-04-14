@@ -1,143 +1,143 @@
 import React, { useState } from 'react';
-import useAuthStore from '../hooks/useAuthStore';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
-import toast from 'react-hot-toast';
+import useAuthStore from '../hooks/useAuthStore';
+import { toast } from 'react-hot-toast';
+import { Lock, User, MapPin } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 
-const SettingsPage = () => {
-  const { user } = useAuthStore();
-  const [loading, setLoading] = useState(false);
-  const [qrCode, setQrCode] = useState(null);
-  const [secret, setSecret] = useState('');
-  const [totpCode, setTotpCode] = useState('');
-  const [isSetupMode, setIsSetupMode] = useState(false);
+const SettingsPage = ({ embedded = false }) => {
+  const { user, updateUser } = useAuthStore();
+  const queryClient = useQueryClient();
 
-  const handleSetup2FA = async () => {
-    try {
-      setLoading(true);
-      const { data } = await api.post('/auth/2fa/setup');
-      setQrCode(data.qrCodeUrl);
-      setSecret(data.secret);
-      setIsSetupMode(true);
-      toast.success('Scan the QR code with your authenticator app');
-    } catch (error) {
-      toast.error('Failed to initiate 2FA setup');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [profileForm, setProfileForm] = useState({
+    bio: user?.bio || '',
+    skatepark_location: user?.skatepark || user?.skatepark_location || '',
+    avatar_url: user?.avatar || user?.avatar_url || '',
+  });
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
 
-  const handleVerify2FA = async (e) => {
-    e.preventDefault();
-    try {
-      setLoading(true);
-      await api.post('/auth/2fa/verify', { token: totpCode });
-      toast.success('2FA successfully enabled!');
-      setIsSetupMode(false);
-      setQrCode(null);
-      setSecret('');
-      setTotpCode('');
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Invalid 2FA code');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data: skateparks = [] } = useQuery({
+    queryKey: ['skateparks'],
+    queryFn: async () => { const { data } = await api.get('/auth/skateparks'); return data.data; },
+  });
 
-  const handleDisable2FA = async (e) => {
-    e.preventDefault();
-    try {
-      setLoading(true);
-      await api.post('/auth/2fa/disable', { token: totpCode });
-      toast.success('2FA successfully disabled');
-      setTotpCode('');
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Invalid 2FA code');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const profileMutation = useMutation({
+    mutationFn: async () => {
+      const { data } = await api.put('/social/profile', profileForm);
+      return data.data;
+    },
+    onSuccess: (updated) => {
+      updateUser({ ...user, ...updated });
+      queryClient.invalidateQueries({ queryKey: ['profile'] });
+      toast.success('Profile updated!');
+    },
+    onError: (e) => toast.error(e.response?.data?.message || 'Failed to update'),
+  });
+
+  const pwMutation = useMutation({
+    mutationFn: async () => {
+      if (pwForm.newPassword !== pwForm.confirm) throw new Error('Passwords do not match');
+      await api.post('/auth/change-password', { currentPassword: pwForm.currentPassword, newPassword: pwForm.newPassword });
+    },
+    onSuccess: () => { toast.success('Password changed!'); setPwForm({ currentPassword: '', newPassword: '', confirm: '' }); },
+    onError: (e) => toast.error(e.response?.data?.message || e.message || 'Failed to update password'),
+  });
+
+  const Section = ({ title, icon: Icon, children }) => (
+    <div className="settings-section card" style={{ marginBottom: '16px', padding: '20px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '18px', paddingBottom: '14px', borderBottom: '1px solid var(--border)' }}>
+        <Icon size={16} color="var(--text-muted)" />
+        <h3 style={{ fontSize: '0.875rem', fontWeight: 800 }}>{title}</h3>
+      </div>
+      {children}
+    </div>
+  );
+
+  const wrapperStyle = embedded ? {} : { maxWidth: '560px' };
 
   return (
-    <div className="settings-page" style={{ padding: '24px', maxWidth: '600px', margin: '0 auto' }}>
-      <h1 style={{ fontSize: '1.5rem', marginBottom: '24px' }}>Security Settings</h1>
-      
-      <div className="card" style={{ background: 'var(--color-surface)', padding: '24px', borderRadius: 'var(--radius-lg)' }}>
-        <h2 style={{ fontSize: '1.25rem', marginBottom: '16px' }}>Two-Factor Authentication (2FA)</h2>
-        <p style={{ color: 'var(--color-text-muted)', marginBottom: '24px' }}>
-          Enhance your account security by enabling two-factor authentication.
-        </p>
+    <div style={wrapperStyle}>
+      {!embedded && (
+        <header style={{ marginBottom: '24px' }}>
+          <h1 className="page-title">Settings</h1>
+          <p className="page-subtitle">Manage your account and preferences</p>
+        </header>
+      )}
 
-        {!isSetupMode ? (
-          <div>
-            <button 
-              className="btn btn--primary" 
-              onClick={handleSetup2FA}
-              disabled={loading}
-              style={{ marginRight: '12px' }}
-            >
-              Requirements / Enable 2FA
-            </button>
-            <div style={{ marginTop: '24px', paddingTop: '24px', borderTop: '1px solid var(--color-border)' }}>
-              <h3 style={{ fontSize: '1.1rem', marginBottom: '12px', color: 'var(--color-danger)' }}>Disable 2FA</h3>
-              <form onSubmit={handleDisable2FA} style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                <input 
-                  type="text" 
-                  placeholder="Enter 2FA Code" 
-                  value={totpCode}
-                  onChange={(e) => setTotpCode(e.target.value)}
-                  maxLength={6}
-                  required
-                  style={{
-                    padding: '10px',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--color-border)',
-                    background: 'var(--color-bg)',
-                    color: 'white'
-                  }}
-                />
-                <button type="submit" className="btn btn--danger" disabled={loading}>
-                  Disable
-                </button>
-              </form>
-            </div>
-          </div>
-        ) : (
-          <div className="setup-2fa">
-            <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-              <img src={qrCode} alt="2FA QR Code" style={{ background: 'white', padding: '16px', borderRadius: '8px' }} />
-              <p style={{ marginTop: '12px', fontFamily: 'monospace', color: 'var(--color-accent)' }}>
-                Secret: {secret}
-              </p>
-            </div>
-            <form onSubmit={handleVerify2FA} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <input 
-                type="text" 
-                placeholder="Enter 6-digit code" 
-                value={totpCode}
-                onChange={(e) => setTotpCode(e.target.value)}
-                maxLength={6}
-                required
-                style={{
-                  padding: '12px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border)',
-                  background: 'var(--color-bg)',
-                  color: 'white',
-                  width: '100%'
-                }}
-              />
-              <div style={{ display: 'flex', gap: '12px' }}>
-                <button type="submit" className="btn btn--primary" style={{ flex: 1 }} disabled={loading}>
-                  Verify & Enable
-                </button>
-                <button type="button" className="btn btn--ghost" onClick={() => setIsSetupMode(false)}>
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-      </div>
+      {/* Profile */}
+      <Section title="Profile" icon={User}>
+        <div className="form-group">
+          <label className="form-label">Bio</label>
+          <textarea
+            className="form-input"
+            rows={3}
+            placeholder="Tell the skate community about yourself..."
+            value={profileForm.bio}
+            onChange={e => setProfileForm(f => ({ ...f, bio: e.target.value }))}
+            style={{ resize: 'vertical' }}
+          />
+        </div>
+        <div className="form-group">
+          <label className="form-label"><MapPin size={11} style={{ display: 'inline', marginRight: '4px' }} />Home Skatepark</label>
+          <select
+            className="form-select"
+            value={profileForm.skatepark_location}
+            onChange={e => setProfileForm(f => ({ ...f, skatepark_location: e.target.value }))}
+          >
+            <option value="">Select your park...</option>
+            {skateparks.map(sp => <option key={sp} value={sp}>{sp}</option>)}
+          </select>
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label className="form-label">Avatar URL <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(link to image)</span></label>
+          <input
+            className="form-input"
+            type="url"
+            placeholder="https://..."
+            value={profileForm.avatar_url}
+            onChange={e => setProfileForm(f => ({ ...f, avatar_url: e.target.value }))}
+          />
+        </div>
+        <button
+          className="btn btn--primary btn--sm"
+          style={{ marginTop: '16px' }}
+          onClick={() => profileMutation.mutate()}
+          disabled={profileMutation.isPending}
+        >
+          {profileMutation.isPending ? 'Saving...' : 'Save Profile'}
+        </button>
+      </Section>
+
+      {/* Security */}
+      <Section title="Security" icon={Lock}>
+        <div className="form-group">
+          <label className="form-label">Current Password</label>
+          <input type="password" className="form-input" placeholder="••••••••" value={pwForm.currentPassword}
+            onChange={e => setPwForm(f => ({ ...f, currentPassword: e.target.value }))} />
+        </div>
+        <div className="form-group">
+          <label className="form-label">New Password</label>
+          <input type="password" className="form-input" placeholder="Min. 8 characters" value={pwForm.newPassword}
+            onChange={e => setPwForm(f => ({ ...f, newPassword: e.target.value }))} />
+        </div>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label className="form-label">Confirm New Password</label>
+          <input type="password" className="form-input" placeholder="Repeat new password" value={pwForm.confirm}
+            onChange={e => setPwForm(f => ({ ...f, confirm: e.target.value }))} />
+        </div>
+        <div style={{ marginTop: '8px', padding: '10px 12px', background: 'var(--surface-2)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+          🔒 Two-Factor Authentication is active on your account. You get an email code every time you log in.
+        </div>
+        <button
+          className="btn btn--primary btn--sm"
+          style={{ marginTop: '16px' }}
+          onClick={() => pwMutation.mutate()}
+          disabled={pwMutation.isPending || !pwForm.currentPassword || !pwForm.newPassword}
+        >
+          {pwMutation.isPending ? 'Updating...' : 'Change Password'}
+        </button>
+      </Section>
     </div>
   );
 };

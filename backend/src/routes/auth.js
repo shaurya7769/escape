@@ -1,289 +1,179 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
-const speakeasy = require('speakeasy');
-const QRCode = require('qrcode');
 const db = require('../utils/db');
+const mailer = require('../utils/mailer');
 
 const router = express.Router();
 
+const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
+
+const SKATEPARKS = [
+  'Play Arena', 'School of Raya',
+  'Burnside Skatepark, Portland', 'Venice Beach Skatepark, LA', 'Stoner Skate Plaza, LA',
+  'Tompkins Square Park, NYC', 'LES Coleman Skatepark, NYC', 'FDR Skatepark, Philadelphia',
+  'Louisville Extreme Park', 'Kona Skatepark, Jacksonville', 'Pier 7, San Francisco',
+  'SOMA Skate Park, San Francisco', 'Millennium Park, Chicago', 'Travis Manion Foundation',
+  'The Berrics, Los Angeles', 'Woodward West', 'Camp Woodward, Pennsylvania',
+  'Skate City, Denver', 'Arizona Skate Park', 'Austin Skate Park, Texas',
+  'Skatepark of Tampa', 'Palisade Skate Park, Colorado', 'Other / Local Park'
+];
+
 /**
- * @desc    Register a new user
- * @route   POST /api/auth/register
+ * POST /api/auth/register — Create student account with skatepark
  */
 router.post('/register', async (req, res, next) => {
   try {
-    const { username, email, password, role } = req.body;
+    const { username, email, password, skatepark_location } = req.body;
 
-    // Check if user exists
-    const checkUser = await db.query('SELECT * FROM users WHERE email = $1 OR username = $2', [email, username]);
-    if (checkUser.rows.length > 0) {
-      return res.status(400).json({ success: false, message: 'User already exists' });
-    }
+    if (!username || username.trim().length < 2)
+      return res.status(400).json({ success: false, message: 'Username must be at least 2 characters.' });
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      return res.status(400).json({ success: false, message: 'Valid email is required.' });
+    if (!password || password.length < 8)
+      return res.status(400).json({ success: false, message: 'Password must be at least 8 characters.' });
 
-    // Hash password
-    const salt = await bcrypt.genSalt(10);
+    const checkUser = await db.query('SELECT id FROM users WHERE email = $1 OR username = $2', [email, username]);
+    if (checkUser.rows.length > 0)
+      return res.status(400).json({ success: false, message: 'An account with this email or username already exists.' });
+
+    const salt = await bcrypt.genSalt(12);
     const passwordHash = await bcrypt.hash(password, salt);
 
-    // Insert user
     const newUser = await db.query(
-      'INSERT INTO users (username, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, username, email, role',
-      [username, email, passwordHash, role || 'student']
+      `INSERT INTO users (username, email, password_hash, role, skatepark_location)
+       VALUES ($1, $2, $3, 'student', $4)
+       RETURNING id, username, email, role, skatepark_location`,
+      [username.trim(), email.toLowerCase(), passwordHash, skatepark_location || null]
     );
 
     const user = newUser.rows[0];
-
-    // Create token
-    const token = jwt.sign(
-      { id: user.id, role: user.role },
-      process.env.JWT_SECRET || 'fallback_secret_for_dev_only',
-      { expiresIn: '30d' }
-    );
+    const token = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '30d' });
 
     res.status(201).json({
-      success: true,
-      token,
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-      },
+      success: true, token,
+      user: { id: user.id, username: user.username, email: user.email, role: user.role, skatepark: user.skatepark_location },
     });
-  } catch (err) {
-    next(err);
-  }
+  } catch (err) { next(err); }
 });
 
 /**
- * @desc    Authenticate user & get token
- * @route   POST /api/auth/login
+ * POST /api/auth/login — Send OTP
  */
 router.post('/login', async (req, res, next) => {
   try {
     const { email, password } = req.body;
+    if (!email || !password)
+      return res.status(400).json({ success: false, message: 'Email and password are required.' });
 
-    // find user
-    const { rows } = await db.query('SELECT * FROM users WHERE email = $1', [email]);
-    if (rows.length === 0) {
-      return res.status(401).json({ success: false, message: 'Invalid credentials' });
-    }
+    const { rows } = await db.query('SELECT * FROM users WHERE email = $1', [email.toLowerCase()]);
+    if (rows.length === 0)
+      return res.status(401).json({ success: false, message: 'Invalid credentials.' });
 
     const user = rows[0];
-
-    // check password
     const isMatch = await bcrypt.compare(password, user.password_hash);
-    if (!isMatch) {
-      return res.status(401).json({ success: false, message: 'Invalid credentials' });
+    if (!isMatch)
+      return res.status(401).json({ success: false, message: 'Invalid credentials.' });
+
+    const otpCode = generateOTP();
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+    await db.query('UPDATE users SET otp = $1, otp_expires_at = $2 WHERE id = $3', [otpCode, expiresAt, user.id]);
+
+    try {
+      await mailer.sendOTP(user.email, otpCode);
+    } catch (e) {
+      console.error('OTP send failed:', e.message);
     }
 
-    // check if 2FA is enabled
-    if (user.two_factor_enabled) {
-      // Return a temporary token just for 2FA validation
-      const tempToken = jwt.sign(
-        { id: user.id, pending2FA: true },
-        process.env.JWT_SECRET || 'fallback_secret_for_dev_only',
-        { expiresIn: '5m' }
-      );
-      return res.json({
-        success: true,
-        status: 'pending_2fa',
-        tempToken,
-        message: '2FA verification required'
-      });
-    }
+    const tempToken = jwt.sign({ id: user.id, pendingOTP: true }, process.env.JWT_SECRET, { expiresIn: '5m' });
 
-    // sign token
-    const token = jwt.sign(
-      { id: user.id, role: user.role },
-      process.env.JWT_SECRET || 'fallback_secret_for_dev_only',
-      { expiresIn: '30d' }
-    );
-
-    res.json({
-      success: true,
-      token,
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-        avatar: user.avatar_url,
-      },
-    });
-  } catch (err) {
-    next(err);
-  }
+    res.json({ success: true, status: 'pending_otp', tempToken, message: 'Check your email for the 6-digit code.' });
+  } catch (err) { next(err); }
 });
 
 /**
- * @desc    Verify 2FA for login
- * @route   POST /api/auth/2fa/login
+ * POST /api/auth/verify-otp
  */
-router.post('/2fa/login', async (req, res, next) => {
+router.post('/verify-otp', async (req, res, next) => {
   try {
-    const { tempToken, totpCode } = req.body;
+    const { tempToken, otpCode } = req.body;
+    if (!tempToken || !otpCode)
+      return res.status(400).json({ success: false, message: 'Token and code are required.' });
 
-    if (!tempToken || !totpCode) {
-      return res.status(400).json({ success: false, message: 'Token and code are required' });
-    }
-
-    // Verify temp token
     let decoded;
     try {
-      decoded = jwt.verify(tempToken, process.env.JWT_SECRET || 'fallback_secret_for_dev_only');
+      decoded = jwt.verify(tempToken, process.env.JWT_SECRET);
     } catch (e) {
-      return res.status(401).json({ success: false, message: 'Invalid or expired 2FA token' });
+      return res.status(401).json({ success: false, message: 'Session expired. Please log in again.' });
     }
 
-    if (!decoded.pending2FA) {
-      return res.status(400).json({ success: false, message: 'Invalid token type' });
-    }
+    if (!decoded.pendingOTP)
+      return res.status(400).json({ success: false, message: 'Invalid token type.' });
 
-    // Get user
     const { rows } = await db.query('SELECT * FROM users WHERE id = $1', [decoded.id]);
-    if (rows.length === 0) {
-      return res.status(404).json({ success: false, message: 'User not found' });
-    }
+    if (rows.length === 0)
+      return res.status(404).json({ success: false, message: 'User not found.' });
+
     const user = rows[0];
 
-    // Verify code
-    const isVerified = speakeasy.totp.verify({
-      secret: user.two_factor_secret,
-      encoding: 'base32',
-      token: totpCode,
-      window: 1 // Allow 30 seconds drift before and after
-    });
+    if (!user.otp || !user.otp_expires_at || new Date() > new Date(user.otp_expires_at))
+      return res.status(401).json({ success: false, message: 'OTP expired. Please log in again.' });
 
-    if (!isVerified) {
-      return res.status(401).json({ success: false, message: 'Invalid 2FA code' });
-    }
+    if (user.otp !== otpCode.trim())
+      return res.status(401).json({ success: false, message: 'Incorrect code. Please try again.' });
 
-    // Issue real token
-    const token = jwt.sign(
-      { id: user.id, role: user.role },
-      process.env.JWT_SECRET || 'fallback_secret_for_dev_only',
-      { expiresIn: '30d' }
-    );
+    await db.query('UPDATE users SET otp = NULL, otp_expires_at = NULL WHERE id = $1', [user.id]);
+
+    const token = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '30d' });
 
     res.json({
-      success: true,
-      token,
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-        avatar: user.avatar_url,
-      },
+      success: true, token,
+      user: { id: user.id, username: user.username, email: user.email, role: user.role, avatar: user.avatar_url, skatepark: user.skatepark_location },
     });
-  } catch (err) {
-    next(err);
-  }
+  } catch (err) { next(err); }
 });
 
 /**
- * @desc    Get current user profile
- * @route   GET /api/auth/me
+ * GET /api/auth/me
  */
 const { auth } = require('../middleware/auth');
 router.get('/me', auth, async (req, res, next) => {
   try {
-    const { rows } = await db.query('SELECT id, username, email, role, avatar_url FROM users WHERE id = $1', [req.user.id]);
-    if (rows.length === 0) {
-      return res.status(404).json({ success: false, message: 'User not found' });
-    }
+    const { rows } = await db.query(
+      'SELECT id, username, email, role, avatar_url, bio, skatepark_location, followers_count, following_count FROM users WHERE id = $1',
+      [req.user.id]
+    );
+    if (rows.length === 0) return res.status(404).json({ success: false, message: 'User not found.' });
     res.json({ success: true, user: rows[0] });
-  } catch (err) {
-    next(err);
-  }
+  } catch (err) { next(err); }
 });
 
 /**
- * @desc    Setup 2FA for current user
- * @route   POST /api/auth/2fa/setup
+ * POST /api/auth/change-password
  */
-router.post('/2fa/setup', auth, async (req, res, next) => {
+router.post('/change-password', auth, async (req, res, next) => {
   try {
-    const secret = speakeasy.generateSecret({ length: 20, name: `Skate CMS (${req.user.role})` });
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword || newPassword.length < 8)
+      return res.status(400).json({ success: false, message: 'New password must be at least 8 characters.' });
 
-    await db.query('UPDATE users SET two_factor_secret = $1 WHERE id = $2', [secret.base32, req.user.id]);
+    const { rows } = await db.query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
+    const isMatch = await bcrypt.compare(currentPassword, rows[0].password_hash);
+    if (!isMatch)
+      return res.status(401).json({ success: false, message: 'Current password is incorrect.' });
 
-    QRCode.toDataURL(secret.otpauth_url, (err, data_url) => {
-      if (err) {
-        return res.status(500).json({ success: false, message: 'Error generating QR code' });
-      }
-      res.json({
-        success: true,
-        secret: secret.base32,
-        qrCodeUrl: data_url
-      });
-    });
-  } catch (err) {
-    next(err);
-  }
+    const hash = await bcrypt.hash(newPassword, 12);
+    await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, req.user.id]);
+    res.json({ success: true, message: 'Password updated successfully.' });
+  } catch (err) { next(err); }
 });
 
 /**
- * @desc    Verify and enable 2FA for current user
- * @route   POST /api/auth/2fa/verify
+ * GET /api/auth/skateparks — list of available skateparks
  */
-router.post('/2fa/verify', auth, async (req, res, next) => {
-  try {
-    const { token } = req.body;
-    
-    const { rows } = await db.query('SELECT two_factor_secret FROM users WHERE id = $1', [req.user.id]);
-    if (rows.length === 0) return res.status(404).json({ success: false, message: 'User not found' });
-    
-    const userSecret = rows[0].two_factor_secret;
-
-    const isVerified = speakeasy.totp.verify({
-      secret: userSecret,
-      encoding: 'base32',
-      token,
-      window: 1
-    });
-
-    if (isVerified) {
-      await db.query('UPDATE users SET two_factor_enabled = true WHERE id = $1', [req.user.id]);
-      res.json({ success: true, message: '2FA enabled successfully' });
-    } else {
-      res.status(400).json({ success: false, message: 'Invalid 2FA code' });
-    }
-  } catch (err) {
-    next(err);
-  }
-});
-
-/**
- * @desc    Disable 2FA for current user
- * @route   POST /api/auth/2fa/disable
- */
-router.post('/2fa/disable', auth, async (req, res, next) => {
-  try {
-    const { token } = req.body;
-    
-    const { rows } = await db.query('SELECT two_factor_secret FROM users WHERE id = $1', [req.user.id]);
-    if (rows.length === 0) return res.status(404).json({ success: false, message: 'User not found' });
-    
-    const userSecret = rows[0].two_factor_secret;
-
-    const isVerified = speakeasy.totp.verify({
-      secret: userSecret,
-      encoding: 'base32',
-      token,
-      window: 1
-    });
-
-    if (isVerified) {
-      await db.query('UPDATE users SET two_factor_enabled = false, two_factor_secret = NULL WHERE id = $1', [req.user.id]);
-      res.json({ success: true, message: '2FA disabled successfully' });
-    } else {
-      res.status(400).json({ success: false, message: 'Invalid 2FA code' });
-    }
-  } catch (err) {
-    next(err);
-  }
+router.get('/skateparks', (req, res) => {
+  res.json({ success: true, data: SKATEPARKS });
 });
 
 module.exports = router;

@@ -3,24 +3,22 @@ const feedRoutes = require('./feed');
 const authRoutes = require('./auth');
 const batchRoutes = require('./batches');
 const statRoutes = require('./stats');
+const adminRoutes = require('./admin');
+const socialRoutes = require('./social');
+const messageRoutes = require('./messages');
 
 const router = express.Router();
 
-// Authentication Routes
 router.use('/auth', authRoutes);
-
-// Social Media Routes
 router.use('/feed', feedRoutes);
-
-// Management Routes
 router.use('/batches', batchRoutes);
-
-// Business Intelligence Routes
+router.use('/admin', adminRoutes);
 router.use('/stats', statRoutes);
+router.use('/social', socialRoutes);
+router.use('/messages', messageRoutes);
 
-// Health check inside API
 router.get('/status', (req, res) => {
-  res.json({ success: true, message: 'Social API Offline - Check /health for full details' });
+  res.json({ success: true, message: 'Escape API v3.0 — All systems operational.', timestamp: new Date().toISOString() });
 });
 
 module.exports = router;

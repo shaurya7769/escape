@@ -5,14 +5,21 @@ services:
     rootDir: backend
     buildCommand: npm install
     startCommand: npm start
+    healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production
       - key: PORT
         value: 10000
       - key: DATABASE_URL
-        sync: false
+        value: postgresql://postgres:playarena2025!@db.wrwvrzqrlepprtqqkdex.supabase.co:5432/postgres
       - key: JWT_SECRET
         generateValue: true
       - key: ALLOWED_ORIGINS
-        value: 'https://your-vercel-app.vercel.app'
+        value: "*"
+      - key: SUPABASE_URL
+        value: https://wrwvrzqrlepprtqqkdex.supabase.co
+      - key: SUPABASE_ANON_KEY
+        value: sb_publishable_4M5CxwHD1JvA4t4wqSfu_w_Hp-YOtBM
+      - key: RESEND_API_KEY
+        value: re_h1j46iER_FUXbPChnsCW2kXVjJqq9cnjp

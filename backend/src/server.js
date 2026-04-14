@@ -20,7 +20,7 @@ app.use(helmet({
 }));
 
 // CORS Configuration
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000,http://localhost:5173').split(',');
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000,http://localhost:5173').split(',').map(o => o.trim());
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV === 'development') {
@@ -76,15 +76,23 @@ if (process.env.NODE_ENV === 'development') {
 // HEALTH CHECK
 // ============================================
 app.get('/health', async (req, res) => {
-  const dbOk = await testConnection().catch(() => false);
-  const isDev = process.env.NODE_ENV === 'development';
-  
-  res.status(200).json({
-    status: (dbOk || isDev) ? 'healthy' : 'degraded',
-    timestamp: new Date().toISOString(),
-    version: '1.0.0',
-    db: dbOk ? 'connected' : 'disconnected (mock fallback active)',
-  });
+  try {
+    const dbOk = await testConnection();
+    res.status(200).json({
+      status: 'healthy',
+      timestamp: new Date().toISOString(),
+      version: '2.0.0',
+      db: 'connected',
+    });
+  } catch (err) {
+    res.status(503).json({
+      status: 'unhealthy',
+      timestamp: new Date().toISOString(),
+      version: '2.0.0',
+      db: 'disconnected',
+      error: process.env.NODE_ENV === 'development' ? err.message : undefined,
+    });
+  }
 });
 
 // ============================================
@@ -123,22 +131,29 @@ app.use((err, req, res, next) => {
 // START SERVER
 // ============================================
 const startServer = async () => {
-  const dbOk = await testConnection().catch(() => false);
-  
+  try {
+    const dbOk = await testConnection();
+    console.log('Database connection verified.');
+  } catch (err) {
+    console.error('WARNING: Database connection failed:', err.message);
+    console.error('The server will start, but API requests requiring DB will fail.');
+  }
+
   app.listen(PORT, () => {
     console.log(`
-╔═══════════════════════════════════════════╗
-║   🛹 Skate CMS & Social API Server        ║
-╠═══════════════════════════════════════════╣
-║   Environment: ${process.env.NODE_ENV || 'development'}                ║
-║   Database:    ${dbOk ? 'CONNECTED ✅' : 'DISCONNECTED ❌'}           ║
-║   Port:        ${PORT}                          ║
-║   Health:      http://localhost:${PORT}/health   ║
-╚═══════════════════════════════════════════╝
++===========================================+
+|   Skate CMS & Social API Server v2.0     |
++===========================================+
+|   Environment: ${(process.env.NODE_ENV || 'development').padEnd(24)}|
+|   Port:        ${String(PORT).padEnd(24)}|
+|   Health:      http://localhost:${PORT}/health${''.padEnd(Math.max(0, 8 - String(PORT).length))}|
++===========================================+
     `);
   });
 };
 
-startServer();
+if (require.main === module) {
+  startServer();
+}
 
-module.exports = app; // Export for testing
+module.exports = app; // Export for testing and Vercel
